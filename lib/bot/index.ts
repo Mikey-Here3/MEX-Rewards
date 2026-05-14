@@ -32,16 +32,16 @@ import {
 // Get the bot token from environment variables
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 
-if (!BOT_TOKEN) {
-  throw new Error(
-    "TELEGRAM_BOT_TOKEN is not set in environment variables!\n" +
-    "Add it to your .env file."
+// Create the bot instance
+// We use a placeholder during build to prevent the Next.js build from crashing.
+// At runtime, the real token MUST be provided in the environment variables.
+const bot = new Telegraf(BOT_TOKEN || "BUILD_PLACEHOLDER");
+
+if (!BOT_TOKEN && process.env.NODE_ENV === "production") {
+  console.warn(
+    "⚠️ TELEGRAM_BOT_TOKEN is missing! The bot will not work until you add it to your environment variables."
   );
 }
-
-// Create the bot instance
-// Telegraf is the framework that handles all Telegram communication
-const bot = new Telegraf(BOT_TOKEN);
 
 // ============================================
 // MIDDLEWARE (runs on EVERY message, in order)
