@@ -1,0 +1,173 @@
+// ============================================
+// MEX Rewards Bot - Database Schema
+// ============================================
+// This file defines ALL the tables in our database.
+// Think of it as a blueprint for how data is organized.
+//
+// After editing this file, run:
+//   npx prisma migrate dev --name describe_your_change
+//
+// This creates a "migration" — a set of SQL commands that
+// update your database to match this schema.
+
+// --- Generator ---
+// Tells Prisma to generate a TypeScript client
+// so we can query the database with type safety.
+generator client {
+  provider = "prisma-client-js"
+}
+
+// --- Data Source ---
+// Tells Prisma where the database lives.
+// The URL comes from the .env file.
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER TABLE
+// ============================================
+// Stores every Telegram user who interacts with the bot.
+// This is the central table — everything links back here.
+model User {
+  id           String   @id @default(cuid())  // Unique ID (random string, not guessable)
+  telegramId   String   @unique               // Telegram's numeric user ID (unique per user)
+  username     String?                         // Telegram username (optional, some users don't have one)
+  firstName    String?                         // User's first name
+  lastName     String?                         // User's last name
+  points       Int      @default(0)            // Total reward points earned
+  referralCode String   @unique               // Unique code for sharing (e.g., "ABC123")
+  role         Role     @default(USER)         // Permission level: USER, ADMIN, or SUPER_ADMIN
+  isBanned     Boolean  @default(false)        // If true, bot ignores this user
+  lastDailyAt  DateTime?                       // When user last claimed daily reward
+  joinedAt     DateTime @default(now())        // When user first used /start
+  updatedAt    DateTime @updatedAt             // Auto-updates whenever the row changes
+
+  // --- Self-Referral Relationship ---
+  // A user CAN be invited by another user.
+  // "invitedBy" points to the user who shared their referral link.
+  // "invitedUsers" is the list of users THIS user has invited.
+  invitedById  String?
+  invitedBy    User?    @relation("Referrals", fields: [invitedById], references: [id])
+  invitedUsers User[]   @relation("Referrals")
+
+  // --- Related Records ---
+  taskCompletions   TaskCompletion[]    // Tasks this user has completed
+  pointTransactions PointTransaction[]  // History of every point change
+  checkIns          CheckIn[]           // Daily check-in history
+
+  // --- Database Indexes ---
+  // Indexes make searches faster. Like a book's index page.
+  @@index([telegramId])           // Fast lookup by Telegram ID
+  @@index([referralCode])         // Fast lookup by referral code
+  @@index([points(sort: Desc)])   // Fast leaderboard queries (sorted by points)
+  @@index([joinedAt])             // Fast date-range queries for analytics
+}
+
+// User permission levels
+enum Role {
+  USER        // Normal user
+  ADMIN       // Can manage users and points
+  SUPER_ADMIN // Full access (you!)
+}
+
+// ============================================
+// TASK TABLE
+// ============================================
+// Defines available tasks that users can complete for points.
+// Admins create tasks, users complete them.
+model Task {
+  id          String   @id @default(cuid())
+  title       String                          // Task name shown to users
+  description String                          // What the user needs to do
+  points      Int                             // How many points this task rewards
+  type        TaskType                        // Category of task
+  url         String?                         // Optional link (e.g., group invite link)
+  isActive    Boolean  @default(true)         // If false, task is hidden from users
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  completions TaskCompletion[]                // Users who completed this task
+}
+
+// Categories of tasks
+enum TaskType {
+  JOIN_GROUP      // Join a Telegram group/channel
+  FOLLOW_SOCIAL   // Follow on Twitter/Instagram/etc.
+  INVITE_FRIENDS  // Invite X number of friends
+  DAILY_ACTIVITY  // Do something daily
+  CUSTOM          // Any other task
+}
+
+// ============================================
+// TASK COMPLETION TABLE
+// ============================================
+// Records which user completed which task.
+// The @@unique constraint prevents a user from completing
+// the same task twice.
+model TaskCompletion {
+  id          String   @id @default(cuid())
+  userId      String
+  taskId      String
+  completedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, taskId])  // One completion per user per task
+  @@index([userId])
+  @@index([taskId])
+}
+
+// ============================================
+// POINT TRANSACTION TABLE
+// ============================================
+// An AUDIT TRAIL of every point change.
+// This is critical for trust and debugging.
+// Instead of just updating user.points, we also log WHY it changed.
+model PointTransaction {
+  id          String          @id @default(cuid())
+  userId      String
+  amount      Int             // Positive = earned, Negative = deducted
+  type        TransactionType // Why points changed
+  description String?         // Optional human-readable note
+  createdAt   DateTime        @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+// Why points were added or removed
+enum TransactionType {
+  DAILY_CHECKIN     // +2 from daily check-in
+  REFERRAL_BONUS    // +20 for inviting someone
+  REFERRAL_INVITE   // +5 for being invited
+  TASK_COMPLETION   // Points from completing a task
+  ADMIN_ADD         // Admin manually added points
+  ADMIN_REMOVE      // Admin manually removed points
+  // --- Future Types (ready for crypto integration) ---
+  STAKING_REWARD    // Points from staking tokens
+  TOKEN_PURCHASE    // Points from buying tokens
+  PREMIUM_BONUS     // Bonus for premium members
+}
+
+// ============================================
+// CHECK-IN TABLE
+// ============================================
+// Tracks each daily check-in event.
+// Separate from User table so we can analyze patterns
+// (e.g., "which days have most check-ins?").
+model CheckIn {
+  id        String   @id @default(cuid())
+  userId    String
+  checkedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([checkedAt])
+}
