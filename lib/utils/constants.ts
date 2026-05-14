@@ -56,8 +56,12 @@ export const MESSAGES = {
     `Share it with friends to earn +${POINTS.REFERRAL_INVITER} points per invite!`,
 
   WELCOME_BACK: (name: string) =>
-    `👋 Welcome back, ${name}! You're already registered.\n\n` +
-    `Use /profile to see your stats.`,
+    `👋 Welcome back, ${name}! You're already registered. Here's what you can do:\n\n` +
+    `📋 /tasks — Complete tasks to earn points\n` +
+    `🎁 /daily — Claim daily reward (+${POINTS.DAILY_CHECKIN} pts)\n` +
+    `🏆 /leaderboard — See top earners\n` +
+    `👤 /profile — View your profile\n` +
+    `🔗 /referral — Get your referral link`,
 
   REFERRAL_SUCCESS: (name: string) =>
     `🎊 You were invited by a friend! You earned +${POINTS.REFERRAL_INVITED} bonus points!\n\n` +
